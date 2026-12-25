@@ -1,232 +1,541 @@
-import streamlit as st
-import pandas as pd
-import json
-from datetime import datetime
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>お施餓鬼・法要管理表</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #222;
+      --muted: #666;
+      --border: #dcdfe6;
+      --accent: #2f6f5e;
+      --accent-soft: #e8f3ef;
+      --goma: #b84a27;
+      --goma-soft: #fdf0ec;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      padding-bottom: 48px;
+    }
+    h1 {
+      font-size: 1.25rem;
+      margin: 4px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .saved-badge {
+      font-size: 0.72rem;
+      font-weight: normal;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .card h2 {
+      font-size: 0.98rem;
+      margin: 0 0 10px;
+    }
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    select, input[type="number"], textarea, button {
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    select, button {
+      padding: 6px 10px;
+      background: #fff;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+      cursor: pointer;
+    }
+    textarea {
+      width: 100%;
+      padding: 8px;
+      min-height: 84px;
+      margin-bottom: 8px;
+    }
+    .chip-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      background: #fff;
+      font-size: 0.88rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .chip.goma.active {
+      background: var(--goma-soft);
+      border-color: var(--goma);
+      color: var(--goma);
+    }
+    .table-wrap {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    table {
+      border-collapse: collapse;
+      width: max-content;
+      min-width: 100%;
+      font-size: 0.88rem;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 6px 8px;
+      text-align: center;
+      white-space: nowrap;
+      background: #fff;
+    }
+    th {
+      background: #f2f4f7;
+      font-weight: 600;
+    }
+    th.sticky, td.sticky {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      background: #f8f9fb;
+      text-align: left;
+      font-weight: 600;
+      border-right: 2px solid #cbd1da;
+    }
+    td input[type="number"] {
+      width: 96px;
+      padding: 4px 6px;
+      text-align: right;
+      border: 1px solid #d5dae2;
+      border-radius: 6px;
+    }
+    .summary-num {
+      font-size: 1.2rem;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    details summary {
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    .settings-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      margin-top: 10px;
+    }
+    @media (min-width: 640px) {
+      .settings-grid { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>🙏 お施餓鬼・法要管理表</span>
+    <span class="saved-badge" id="saveBadge">自動保存ON</span>
+  </h1>
 
-st.set_page_config(page_title="お施餓鬼・法要管理表", layout="wide")
+  <!-- 1. 月の選択 -->
+  <div class="card">
+    <h2>📅 比較する月（複数選択OK）</h2>
+    <div class="chip-group" id="compareMonthChips"></div>
+  </div>
 
-# --- 初期データ（1回だけ作成） ---
-if "data" not in st.session_state:
-    st.session_state.data = {
-        "people": ["ご先祖様", "〇〇家"],
-        "events": ["月次法要", "お盆", "お彼岸"],
-        "records": {}
+  <!-- 2. 比較サマリー（歓喜・お護摩・合計） -->
+  <div class="card">
+    <h2>📊 選択月の確認（歓喜・お護摩・合計）</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>月</th>
+            <th>歓喜</th>
+            <th>お護摩（法要）</th>
+            <th>合計金額</th>
+          </tr>
+        </thead>
+        <tbody id="summaryBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- 3. 比較マトリクス -->
+  <div class="card">
+    <h2>🔍 比較表（縦：お名前 ／ 横：月 × 法要）</h2>
+    <p class="muted" style="margin:0 0 8px;">左端のお名前は横スクロールしても固定されます（単位: THB）。</p>
+    <div class="table-wrap">
+      <table id="compareTable"></table>
+    </div>
+  </div>
+
+  <!-- 4. 入力・編集エリア -->
+  <div class="card">
+    <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+      <h2 style="margin:0;">✏️ 入力・編集する月</h2>
+      <select id="targetMonthSelect"></select>
+    </div>
+
+    <div class="row" style="margin-bottom: 12px;">
+      <label class="chip" id="kankiChip">
+        <input type="checkbox" id="kankiCheck" style="margin:0;" />
+        ✨ この月の「歓喜」完了
+      </label>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">🔥 お護摩を申し込んだ法要</div>
+      <div class="chip-group" id="gomaGroup"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table id="editTable"></table>
+    </div>
+
+    <div class="row" style="justify-content: space-between; margin-top: 10px;">
+      <span class="muted">入力すると即座にこのスマホへ自動保存されます</span>
+      <span>合計: <span class="summary-num" id="targetTotal">0 THB</span></span>
+    </div>
+  </div>
+
+  <!-- 5. 項目設定 -->
+  <div class="card">
+    <details>
+      <summary>⚙️ 項目の設定（お名前・法要名の編集）</summary>
+      <div class="settings-grid">
+        <div>
+          <label style="font-size:0.88rem; font-weight:600;">施餓鬼する方（1行に1名）</label>
+          <textarea id="peopleInput"></textarea>
+          <button class="primary" id="savePeopleBtn">名前リストを反映</button>
+        </div>
+        <div>
+          <label style="font-size:0.88rem; font-weight:600;">法要名（1行に1つ）</label>
+          <textarea id="eventsInput"></textarea>
+          <button class="primary" id="saveEventsBtn">法要リストを反映</button>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "segaki_manager_v1";
+
+    function buildMonths() {
+      const list = [];
+      for (let y = 2026; y <= 2027; y++) {
+        for (let m = 1; m <= 12; m++) {
+          list.push(`${y}-${String(m).padStart(2, "0")}`);
+        }
+      }
+      return list;
     }
 
-data = st.session_state.data
+    const ALL_MONTHS = buildMonths();
 
-# サイドバーのテキスト欄用stateを初期化
-if "people_draft" not in st.session_state:
-    st.session_state.people_draft = "\n".join(data["people"])
-if "events_draft" not in st.session_state:
-    st.session_state.events_draft = "\n".join(data["events"])
+    const defaultData = {
+      people: ["ご先祖様", "〇〇家"],
+      events: ["月次法要", "お盆", "お彼岸"],
+      compareMonths: ["2026-11", "2026-12"],
+      targetMonth: "2026-12",
+      records: {}
+    };
 
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultData);
+        const parsed = JSON.parse(raw);
+        return { ...structuredClone(defaultData), ...parsed };
+      } catch {
+        return structuredClone(defaultData);
+      }
+    }
 
-def month_list():
-    keys = []
-    for offset in range(24):
-        y = 2026 + (offset // 12)
-        m = (offset % 12) + 1
-        keys.append(f"{y}-{m:02d}")
-    return keys
+    let state = loadData();
 
+    function saveData() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      const badge = document.getElementById("saveBadge");
+      const now = new Date();
+      badge.textContent = `保存済 ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
+    }
 
-all_months = month_list()
+    function ensureMonth(mKey) {
+      if (!state.records[mKey]) {
+        state.records[mKey] = { kanki: false, goma: {}, matrix: {} };
+      }
+      const rec = state.records[mKey];
+      rec.goma ||= {};
+      rec.matrix ||= {};
+      return rec;
+    }
 
+    function getAmount(mKey, person, ev) {
+      const v = ensureMonth(mKey).matrix?.[person]?.[ev];
+      return Number(v) || 0;
+    }
 
-def ensure_month(m_key):
-    if m_key not in data["records"]:
-        data["records"][m_key] = {
-            "kanki": False,
-            "goma": {event: False for event in data["events"]},
-            "matrix": {}
-        }
-    rec = data["records"][m_key]
-    rec.setdefault("goma", {})
-    for ev in data["events"]:
-        rec["goma"].setdefault(ev, False)
-    rec.setdefault("matrix", {})
-    return rec
+    function setAmount(mKey, person, ev, val) {
+      const rec = ensureMonth(mKey);
+      rec.matrix[person] ||= {};
+      rec.matrix[person][ev] = Number(val) || 0;
+      saveData();
+    }
 
+    function renderCompareChips() {
+      const wrap = document.getElementById("compareMonthChips");
+      wrap.innerHTML = "";
+      ALL_MONTHS.forEach(m => {
+        const active = state.compareMonths.includes(m);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "chip" + (active ? " active" : "");
+        btn.textContent = m;
+        btn.onclick = () => {
+          if (state.compareMonths.includes(m)) {
+            state.compareMonths = state.compareMonths.filter(x => x !== m);
+          } else {
+            state.compareMonths.push(m);
+            state.compareMonths.sort();
+          }
+          saveData();
+          renderAll();
+        };
+        wrap.appendChild(btn);
+      });
+    }
 
-def apply_people_update():
-    raw = st.session_state.people_draft
-    new_people = [p.strip() for p in raw.splitlines() if p.strip()]
-    if new_people:
-        data["people"] = new_people
-        st.session_state.people_draft = "\n".join(new_people)
-        st.session_state["master_notice"] = "施餓鬼する方の一覧を更新しました。"
+    function renderSummary() {
+      const tbody = document.getElementById("summaryBody");
+      tbody.innerHTML = "";
+      const months = state.compareMonths;
+      if (!months.length) {
+        tbody.innerHTML = `<tr><td colspan="4" class="muted">上のボタンから月を選んでください</td></tr>`;
+        return;
+      }
+      months.forEach(m => {
+        const rec = ensureMonth(m);
+        const gomaDone = state.events.filter(ev => rec.goma[ev]);
+        let total = 0;
+        state.people.forEach(p => {
+          state.events.forEach(ev => { total += getAmount(m, p, ev); });
+        });
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${m}</td>
+          <td>${rec.kanki ? "✅" : "—"}</td>
+          <td>${gomaDone.length ? gomaDone.join("、") : "なし"}</td>
+          <td style="text-align:right; font-weight:600;">${total.toLocaleString()} THB</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
 
+    function renderCompareTable() {
+      const table = document.getElementById("compareTable");
+      const months = state.compareMonths;
+      if (!months.length) {
+        table.innerHTML = `<tr><td class="muted">月を選択するとここに比較表が表示されます</td></tr>`;
+        return;
+      }
+      let thead = `<thead><tr><th class="sticky">お名前</th>`;
+      months.forEach(m => {
+        state.events.forEach(ev => {
+          thead += `<th>${m}<br><span style="font-weight:400;font-size:0.78rem;">${ev}</span></th>`;
+        });
+      });
+      thead += `</tr></thead>`;
 
-def apply_events_update():
-    raw = st.session_state.events_draft
-    new_events = [e.strip() for e in raw.splitlines() if e.strip()]
-    if new_events:
-        data["events"] = new_events
-        st.session_state.events_draft = "\n".join(new_events)
-        # 既存月のgomaキーも同期
-        for rec in data["records"].values():
-            goma = rec.setdefault("goma", {})
-            for ev in new_events:
-                goma.setdefault(ev, False)
-        st.session_state["master_notice"] = "法要名の一覧を更新しました。"
+      let tbody = `<tbody>`;
+      state.people.forEach(p => {
+        tbody += `<tr><td class="sticky">${p}</td>`;
+        months.forEach(m => {
+          state.events.forEach(ev => {
+            const val = getAmount(m, p, ev);
+            tbody += `<td style="text-align:right; color:${val ? '#222' : '#aaa'};">${val ? val.toLocaleString() : '—'}</td>`;
+          });
+        });
+        tbody += `</tr>`;
+      });
+      tbody += `</tbody>`;
+      table.innerHTML = thead + tbody;
+    }
 
+    function renderTargetSelect() {
+      const sel = document.getElementById("targetMonthSelect");
+      sel.innerHTML = "";
+      ALL_MONTHS.forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m;
+        opt.textContent = m;
+        if (m === state.targetMonth) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      sel.onchange = () => {
+        state.targetMonth = sel.value;
+        saveData();
+        renderEditor();
+      };
+    }
 
-st.title("🙏 お施餓鬼・法要管理表（月別比較対応）")
+    function renderEditor() {
+      const m = state.targetMonth;
+      const rec = ensureMonth(m);
 
-if "master_notice" in st.session_state:
-    st.success(st.session_state.pop("master_notice"))
+      const kankiCheck = document.getElementById("kankiCheck");
+      const kankiChip = document.getElementById("kankiChip");
+      kankiCheck.checked = !!rec.kanki;
+      kankiChip.classList.toggle("active", !!rec.kanki);
+      kankiCheck.onchange = () => {
+        rec.kanki = kankiCheck.checked;
+        kankiChip.classList.toggle("active", !!rec.kanki);
+        saveData();
+        renderSummary();
+      };
 
-# --- サイドバー：保存・読込・マスタ ---
-with st.sidebar:
-    st.header("💾 データ保存・読込")
-    st.caption("編集後はJSONをダウンロードして保管してください。")
-    json_str = json.dumps(data, ensure_ascii=False, indent=2)
-    st.download_button(
-        label="📥 現在のデータを保存 (JSON)",
-        data=json_str,
-        file_name=f"segaki_data_{datetime.now().strftime('%Y%m%d')}.json",
-        mime="application/json",
-        use_container_width=True
-    )
-    uploaded_file = st.file_uploader("📤 保存したデータを読み込む", type=["json"])
-    if uploaded_file is not None:
-        try:
-            loaded = json.load(uploaded_file)
-            st.session_state.data = loaded
-            data = st.session_state.data
-            st.session_state.people_draft = "\n".join(data.get("people", []))
-            st.session_state.events_draft = "\n".join(data.get("events", []))
-            st.success("読み込みました")
-            st.rerun()
-        except Exception as e:
-            st.error(f"読み込みエラー: {e}")
+      const gomaGroup = document.getElementById("gomaGroup");
+      gomaGroup.innerHTML = "";
+      state.events.forEach(ev => {
+        const active = !!rec.goma[ev];
+        const label = document.createElement("label");
+        label.className = "chip goma" + (active ? " active" : "");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.checked = active;
+        cb.style.margin = "0";
+        cb.onchange = () => {
+          rec.goma[ev] = cb.checked;
+          label.classList.toggle("active", cb.checked);
+          saveData();
+          renderSummary();
+        };
+        label.appendChild(cb);
+        label.appendChild(document.createTextNode(ev));
+        gomaGroup.appendChild(label);
+      });
 
-    st.divider()
-    st.header("⚙️ 項目の設定")
+      const table = document.getElementById("editTable");
+      let thead = `<thead><tr><th class="sticky">お名前</th>`;
+      state.events.forEach(ev => { thead += `<th>${ev}</th>`; });
+      thead += `</tr></thead>`;
+      table.innerHTML = thead;
 
-    st.text_area(
-        "施餓鬼する方（1行に1名）",
-        height=120,
-        key="people_draft"
-    )
-    st.button("名前リストを更新", on_click=apply_people_update, use_container_width=True)
+      const tbody = document.createElement("tbody");
+      state.people.forEach(p => {
+        const tr = document.createElement("tr");
+        const tdName = document.createElement("td");
+        tdName.className = "sticky";
+        tdName.textContent = p;
+        tr.appendChild(tdName);
 
-    st.text_area(
-        "法要名（1行に1つ）",
-        height=120,
-        key="events_draft"
-    )
-    st.button("法要リストを更新", on_click=apply_events_update, use_container_width=True)
+        state.events.forEach(ev => {
+          const td = document.createElement("td");
+          const input = document.createElement("input");
+          input.type = "number";
+          input.min = "0";
+          input.step = "50";
+          input.value = getAmount(m, p, ev) || "";
+          input.placeholder = "0";
+          input.oninput = () => {
+            setAmount(m, p, ev, input.value);
+            updateTotalAndComparisons();
+          };
+          td.appendChild(input);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+      table.appendChild(tbody);
 
-# --- 比較する月（複数選択）と、今回入力する月の指定 ---
-default_compare = ["2026-11", "2026-12", "2027-01"]
-compare_months = st.multiselect(
-    "👀 先月〜今月を並べて確認する月（複数選択可）",
-    options=all_months,
-    default=[m for m in default_compare if m in all_months]
-)
+      updateTotalAndComparisons(false);
+    }
 
-target_month = st.selectbox(
-    "✏️ 今回入力・編集する月",
-    options=all_months,
-    index=all_months.index("2026-12") if "2026-12" in all_months else 0
-)
+    function updateTotalAndComparisons(withTables = true) {
+      const m = state.targetMonth;
+      let total = 0;
+      state.people.forEach(p => {
+        state.events.forEach(ev => { total += getAmount(m, p, ev); });
+      });
+      document.getElementById("targetTotal").textContent = `${total.toLocaleString()} THB`;
+      if (withTables) {
+        renderSummary();
+        renderCompareTable();
+      }
+    }
 
-for m in set(compare_months + [target_month]):
-    ensure_month(m)
+    function renderSettings() {
+      document.getElementById("peopleInput").value = state.people.join("\n");
+      document.getElementById("eventsInput").value = state.events.join("\n");
+    }
 
-# --- 1. 複数月の「歓喜」「お護摩」「合計金額」一覧 ---
-if compare_months:
-    st.subheader("📊 選択月の確認（歓喜・お護摩・合計）")
-    summary_rows = []
-    for m in compare_months:
-        rec = ensure_month(m)
-        goma_done = [ev for ev in data["events"] if rec.get("goma", {}).get(ev)]
-        total = 0
-        for p in data["people"]:
-            for ev in data["events"]:
-                total += int(rec.get("matrix", {}).get(p, {}).get(ev, 0) or 0)
-        summary_rows.append({
-            "月": m,
-            "歓喜": "✅" if rec.get("kanki") else "—",
-            "お護摩（法要）": "、".join(goma_done) if goma_done else "なし",
-            "合計金額": f"{total:,} thb"
-        })
-    st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
+    document.getElementById("savePeopleBtn").onclick = () => {
+      const list = document.getElementById("peopleInput").value
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!list.length) return;
+      state.people = list;
+      saveData();
+      renderAll();
+    };
 
-    # --- 2. 複数月の比較マトリクス（閲覧用） ---
-    st.subheader("🔍 比較表（縦：お名前 ／ 横：月 × 法要）")
-    comp_rows = []
-    for p in data["people"]:
-        r = {"お名前": p}
-        for m in compare_months:
-            rec = ensure_month(m)
-            for ev in data["events"]:
-                val = int(rec.get("matrix", {}).get(p, {}).get(ev, 0) or 0)
-                r[f"{m} {ev}"] = val
-        comp_rows.append(r)
-    comp_df = pd.DataFrame(comp_rows)
-    st.dataframe(
-        comp_df,
-        column_config={"お名前": st.column_config.TextColumn("お名前", pinned=True)},
-        use_container_width=True,
-        hide_index=True
-    )
+    document.getElementById("saveEventsBtn").onclick = () => {
+      const list = document.getElementById("eventsInput").value
+        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (!list.length) return;
+      state.events = list;
+      saveData();
+      renderAll();
+    };
 
-st.divider()
+    function renderAll() {
+      renderCompareChips();
+      renderSummary();
+      renderCompareTable();
+      renderTargetSelect();
+      renderEditor();
+      renderSettings();
+    }
 
-# --- 3. 対象月のチェック＆金額入力 ---
-st.subheader(f"✏️ {target_month} の入力・チェック")
-target_rec = ensure_month(target_month)
-
-col_k, col_g = st.columns([1, 2])
-with col_k:
-    target_rec["kanki"] = st.checkbox(
-        f"{target_month} の「歓喜」完了",
-        value=bool(target_rec.get("kanki", False)),
-        key=f"kanki_{target_month}"
-    )
-with col_g:
-    st.markdown("**お護摩を申し込んだ法要**")
-    g_cols = st.columns(min(max(len(data["events"]), 1), 3))
-    for i, ev in enumerate(data["events"]):
-        with g_cols[i % len(g_cols)]:
-            target_rec["goma"][ev] = st.checkbox(
-                ev,
-                value=bool(target_rec["goma"].get(ev, False)),
-                key=f"goma_{target_month}_{ev}"
-            )
-
-edit_rows = []
-for p in data["people"]:
-    r = {"お名前": p}
-    for ev in data["events"]:
-        r[ev] = int(target_rec["matrix"].get(p, {}).get(ev, 0) or 0)
-    edit_rows.append(r)
-edit_df = pd.DataFrame(edit_rows)
-
-col_cfg = {"お名前": st.column_config.TextColumn("お名前", disabled=True, pinned=True)}
-for ev in data["events"]:
-    col_cfg[ev] = st.column_config.NumberColumn(ev, min_value=0, step=500, format="%d thb")
-
-# マスタが変わったときにeditorキーも切り替えて古い列キャッシュを防ぐ
-master_sig = f"{'|'.join(data['people'])}__{'|'.join(data['events'])}"
-edited = st.data_editor(
-    edit_df,
-    column_config=col_cfg,
-    use_container_width=True,
-    hide_index=True,
-    key=f"editor_{target_month}_{master_sig}"
-)
-
-target_total = 0
-for _, row in edited.iterrows():
-    p = row["お名前"]
-    target_rec["matrix"].setdefault(p, {})
-    for ev in data["events"]:
-        v = int(row[ev]) if pd.notna(row[ev]) else 0
-        target_rec["matrix"][p][ev] = v
-        target_total += v
-
-st.metric(f"{target_month} 合計金額", f"{target_total:,} thb")
+    renderAll();
+  </script>
+</body>
+</html>
