@@ -72,12 +72,19 @@
       border-color: var(--accent);
       cursor: pointer;
     }
+    button.sub {
+      background: #f0f2f5;
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.85rem;
+      padding: 4px 8px;
+    }
     button.del {
       border: none;
       background: transparent;
-      color: #999;
+      color: #888;
       padding: 0 0 0 4px;
-      font-size: 14px;
+      font-size: 15px;
       cursor: pointer;
     }
     textarea {
@@ -113,6 +120,22 @@
       background: var(--goma-soft);
       border-color: var(--goma);
       color: var(--goma);
+    }
+    .event-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: #f8f9fb;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      margin-bottom: 6px;
+    }
+    .event-row input[type="text"] {
+      flex: 1;
+      min-width: 120px;
+      padding: 4px 8px;
+      font-size: 0.92rem;
     }
     .table-wrap {
       overflow-x: auto;
@@ -180,7 +203,7 @@
     <div class="chip-group" id="compareMonthChips"></div>
   </div>
 
-  <!-- 2. 選択月の確認（歓喜・お護摩） -->
+  <!-- 2. 月ごとの確認 -->
   <div class="card">
     <h2>📊 月ごとの確認（歓喜・法要・お護摩）</h2>
     <div class="table-wrap">
@@ -189,7 +212,7 @@
           <tr>
             <th>月</th>
             <th>歓喜</th>
-            <th>実施した法要</th>
+            <th>入力した法要</th>
             <th>お護摩あり</th>
           </tr>
         </thead>
@@ -198,10 +221,10 @@
     </div>
   </div>
 
-  <!-- 3. 比較表（縦：お名前 ／ 横：各月に登録した法要） -->
+  <!-- 3. 比較表 -->
   <div class="card">
     <h2>🔍 お施餓鬼 比較表（✓のみ）</h2>
-    <p class="muted" style="margin:0 0 8px;">各月に登録した法要だけが横に並びます。左端のお名前は固定されます。</p>
+    <p class="muted" style="margin:0 0 8px;">月ごとに入力した法要だけが横に並びます。左端のお名前は固定されます。</p>
     <div class="table-wrap">
       <table id="compareTable"></table>
     </div>
@@ -222,12 +245,12 @@
     </div>
 
     <div style="margin-bottom: 12px;">
-      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">📌 この月の法要を追加（例：元旦会、A法要）</div>
+      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">📌 この月の法要を入力して追加</div>
       <div class="row" style="margin-bottom:8px;">
-        <input type="text" id="newEventInput" placeholder="法要名を入力" style="flex:1; min-width:140px;" />
+        <input type="text" id="newEventInput" placeholder="例：元旦会、A法要、B法要" style="flex:1; min-width:140px;" />
         <button class="primary" type="button" id="addEventBtn">追加</button>
       </div>
-      <div class="chip-group" id="monthEventsList"></div>
+      <div id="monthEventsList"></div>
     </div>
 
     <div style="margin-bottom: 12px;">
@@ -255,21 +278,14 @@
   </div>
 
   <script>
-    const STORAGE_KEY = "segaki_manager_v2";
+    const STORAGE_KEY = "segaki_manager_v3";
     const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}`);
 
     const defaultData = {
       people: ["ご先祖様", "〇〇家"],
-      compareMonths: ["2027-01", "2027-03"],
+      compareMonths: ["2027-01"],
       targetMonth: "2027-01",
-      records: {
-        "2027-01": {
-          kanki: false,
-          events: ["元旦会"],
-          goma: {},
-          checks: {}
-        }
-      }
+      records: {}
     };
 
     function loadData() {
@@ -301,6 +317,33 @@
       rec.goma ||= {};
       rec.checks ||= {};
       return rec;
+    }
+
+    function renameMonthEvent(rec, oldName, newName) {
+      const trimmed = newName.trim();
+      if (!trimmed || trimmed === oldName) return;
+      if (rec.events.includes(trimmed)) {
+        alert("同じ法要名がすでにあります。");
+        return;
+      }
+
+      rec.events = rec.events.map(ev => (ev === oldName ? trimmed : ev));
+
+      if (Object.prototype.hasOwnProperty.call(rec.goma, oldName)) {
+        rec.goma[trimmed] = rec.goma[oldName];
+        delete rec.goma[oldName];
+      }
+
+      Object.keys(rec.checks || {}).forEach(person => {
+        const pChecks = rec.checks[person];
+        if (pChecks && Object.prototype.hasOwnProperty.call(pChecks, oldName)) {
+          pChecks[trimmed] = pChecks[oldName];
+          delete pChecks[oldName];
+        }
+      });
+
+      saveData();
+      renderAll();
     }
 
     function renderCompareChips() {
@@ -340,7 +383,7 @@
         tr.innerHTML = `
           <td>${Number(m.split("-")[1])}月</td>
           <td>${rec.kanki ? "✓" : "—"}</td>
-          <td>${rec.events.length ? rec.events.join("、") : "なし"}</td>
+          <td>${rec.events.length ? rec.events.join("、") : "未入力"}</td>
           <td>${gomaDone.length ? gomaDone.join("、") : "なし"}</td>
         `;
         tbody.appendChild(tr);
@@ -358,7 +401,7 @@
       });
 
       if (!cols.length) {
-        table.innerHTML = `<tr><td class="muted">選んだ月に法要が登録されるとここに比較表が表示されます</td></tr>`;
+        table.innerHTML = `<tr><td class="muted">選んだ月に法要を入力するとここに比較表が表示されます</td></tr>`;
         return;
       }
 
@@ -415,28 +458,45 @@
         renderSummary();
       };
 
-      // この月の法要一覧（削除ボタン付き）
+      // この月の法要一覧（名前変更・削除）
       const evList = document.getElementById("monthEventsList");
       evList.innerHTML = "";
       if (!rec.events.length) {
-        evList.innerHTML = `<span class="muted">まだ法要がありません。上の入力欄から追加してください。</span>`;
+        evList.innerHTML = `<span class="muted">この月の法要はまだありません。上の入力欄から追加してください。</span>`;
       } else {
         rec.events.forEach(ev => {
-          const chip = document.createElement("span");
-          chip.className = "chip active";
-          chip.textContent = ev;
-          const del = document.createElement("button");
-          del.type = "button";
-          del.className = "del";
-          del.textContent = "×";
-          del.onclick = () => {
+          const row = document.createElement("div");
+          row.className = "event-row";
+
+          const input = document.createElement("input");
+          input.type = "text";
+          input.value = ev;
+
+          const renameBtn = document.createElement("button");
+          renameBtn.type = "button";
+          renameBtn.className = "sub";
+          renameBtn.textContent = "変更";
+          renameBtn.onclick = () => renameMonthEvent(rec, ev, input.value);
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "del";
+          delBtn.title = "削除";
+          delBtn.textContent = "×";
+          delBtn.onclick = () => {
             rec.events = rec.events.filter(x => x !== ev);
             delete rec.goma[ev];
+            Object.keys(rec.checks || {}).forEach(p => {
+              if (rec.checks[p]) delete rec.checks[p][ev];
+            });
             saveData();
             renderAll();
           };
-          chip.appendChild(del);
-          evList.appendChild(chip);
+
+          row.appendChild(input);
+          row.appendChild(renameBtn);
+          row.appendChild(delBtn);
+          evList.appendChild(row);
         });
       }
 
@@ -467,7 +527,7 @@
         });
       }
 
-      // お施餓鬼チェック表（縦：お名前 ／ 横：この月の法要）
+      // お施餓鬼チェック表
       const table = document.getElementById("editTable");
       if (!rec.events.length) {
         table.innerHTML = `<tr><td class="muted">法要を追加するとチェック表が表示されます</td></tr>`;
@@ -515,7 +575,6 @@
       if (!rec.events.includes(name)) {
         rec.events.push(name);
       }
-      // 追加した月を自動で比較対象に入れる
       if (!state.compareMonths.includes(state.targetMonth)) {
         state.compareMonths.push(state.targetMonth);
         state.compareMonths.sort();
