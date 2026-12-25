@@ -26,7 +26,7 @@
       padding-bottom: 48px;
     }
     h1 {
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       margin: 4px 0 12px;
       display: flex;
       align-items: center;
@@ -48,7 +48,7 @@
       margin-bottom: 12px;
     }
     .card h2 {
-      font-size: 0.98rem;
+      font-size: 0.96rem;
       margin: 0 0 10px;
     }
     .row {
@@ -57,12 +57,12 @@
       gap: 8px;
       align-items: center;
     }
-    select, input[type="number"], textarea, button {
+    select, input[type="text"], textarea, button {
       font-size: 16px;
       border-radius: 8px;
       border: 1px solid var(--border);
     }
-    select, button {
+    select, button, input[type="text"] {
       padding: 6px 10px;
       background: #fff;
     }
@@ -72,10 +72,18 @@
       border-color: var(--accent);
       cursor: pointer;
     }
+    button.del {
+      border: none;
+      background: transparent;
+      color: #999;
+      padding: 0 0 0 4px;
+      font-size: 14px;
+      cursor: pointer;
+    }
     textarea {
       width: 100%;
       padding: 8px;
-      min-height: 84px;
+      min-height: 88px;
       margin-bottom: 8px;
     }
     .chip-group {
@@ -138,17 +146,16 @@
       font-weight: 600;
       border-right: 2px solid #cbd1da;
     }
-    td input[type="number"] {
-      width: 96px;
-      padding: 4px 6px;
-      text-align: right;
-      border: 1px solid #d5dae2;
-      border-radius: 6px;
+    .check-cell {
+      cursor: pointer;
+      user-select: none;
+      font-size: 1.05rem;
+      min-width: 68px;
     }
-    .summary-num {
-      font-size: 1.2rem;
-      font-weight: 700;
+    .check-cell.on {
+      background: var(--accent-soft);
       color: var(--accent);
+      font-weight: 700;
     }
     .muted {
       color: var(--muted);
@@ -159,40 +166,31 @@
       font-weight: 600;
       font-size: 0.95rem;
     }
-    .settings-grid {
-      display: grid;
-      grid-template-columns: 1fr;
-      gap: 12px;
-      margin-top: 10px;
-    }
-    @media (min-width: 640px) {
-      .settings-grid { grid-template-columns: 1fr 1fr; }
-    }
   </style>
 </head>
 <body>
   <h1>
-    <span>🙏 お施餓鬼・法要管理表</span>
+    <span>🙏 お施餓鬼・法要管理表（2027年）</span>
     <span class="saved-badge" id="saveBadge">自動保存ON</span>
   </h1>
 
-  <!-- 1. 月の選択 -->
+  <!-- 1. 比較する月の選択 -->
   <div class="card">
-    <h2>📅 比較する月（複数選択OK）</h2>
+    <h2>📅 確認する月（複数選択OK）</h2>
     <div class="chip-group" id="compareMonthChips"></div>
   </div>
 
-  <!-- 2. 比較サマリー（歓喜・お護摩・合計） -->
+  <!-- 2. 選択月の確認（歓喜・お護摩） -->
   <div class="card">
-    <h2>📊 選択月の確認（歓喜・お護摩・合計）</h2>
+    <h2>📊 月ごとの確認（歓喜・法要・お護摩）</h2>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
             <th>月</th>
             <th>歓喜</th>
-            <th>お護摩（法要）</th>
-            <th>合計金額</th>
+            <th>実施した法要</th>
+            <th>お護摩あり</th>
           </tr>
         </thead>
         <tbody id="summaryBody"></tbody>
@@ -200,16 +198,16 @@
     </div>
   </div>
 
-  <!-- 3. 比較マトリクス -->
+  <!-- 3. 比較表（縦：お名前 ／ 横：各月に登録した法要） -->
   <div class="card">
-    <h2>🔍 比較表（縦：お名前 ／ 横：月 × 法要）</h2>
-    <p class="muted" style="margin:0 0 8px;">左端のお名前は横スクロールしても固定されます（単位: THB）。</p>
+    <h2>🔍 お施餓鬼 比較表（✓のみ）</h2>
+    <p class="muted" style="margin:0 0 8px;">各月に登録した法要だけが横に並びます。左端のお名前は固定されます。</p>
     <div class="table-wrap">
       <table id="compareTable"></table>
     </div>
   </div>
 
-  <!-- 4. 入力・編集エリア -->
+  <!-- 4. 対象月の入力・編集 -->
   <div class="card">
     <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
       <h2 style="margin:0;">✏️ 入力・編集する月</h2>
@@ -224,60 +222,54 @@
     </div>
 
     <div style="margin-bottom: 12px;">
-      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">🔥 お護摩を申し込んだ法要</div>
+      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">📌 この月の法要を追加（例：元旦会、A法要）</div>
+      <div class="row" style="margin-bottom:8px;">
+        <input type="text" id="newEventInput" placeholder="法要名を入力" style="flex:1; min-width:140px;" />
+        <button class="primary" type="button" id="addEventBtn">追加</button>
+      </div>
+      <div class="chip-group" id="monthEventsList"></div>
+    </div>
+
+    <div style="margin-bottom: 12px;">
+      <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">🔥 お護摩をした法要にチェック</div>
       <div class="chip-group" id="gomaGroup"></div>
     </div>
 
+    <div style="font-size:0.88rem; font-weight:600; margin-bottom:6px;">🙏 お施餓鬼をした方にタップで ✓</div>
     <div class="table-wrap">
       <table id="editTable"></table>
     </div>
-
-    <div class="row" style="justify-content: space-between; margin-top: 10px;">
-      <span class="muted">入力すると即座にこのスマホへ自動保存されます</span>
-      <span>合計: <span class="summary-num" id="targetTotal">0 THB</span></span>
-    </div>
+    <p class="muted" style="margin:8px 0 0;">セルをタップすると ✓ が切り替わり、即座に自動保存されます。</p>
   </div>
 
-  <!-- 5. 項目設定 -->
+  <!-- 5. 施餓鬼する方の設定 -->
   <div class="card">
     <details>
-      <summary>⚙️ 項目の設定（お名前・法要名の編集）</summary>
-      <div class="settings-grid">
-        <div>
-          <label style="font-size:0.88rem; font-weight:600;">施餓鬼する方（1行に1名）</label>
-          <textarea id="peopleInput"></textarea>
-          <button class="primary" id="savePeopleBtn">名前リストを反映</button>
-        </div>
-        <div>
-          <label style="font-size:0.88rem; font-weight:600;">法要名（1行に1つ）</label>
-          <textarea id="eventsInput"></textarea>
-          <button class="primary" id="saveEventsBtn">法要リストを反映</button>
-        </div>
+      <summary>⚙️ 施餓鬼する方の一覧を編集（縦軸）</summary>
+      <div style="margin-top:10px;">
+        <label style="font-size:0.88rem; font-weight:600;">1行に1名ずつ入力</label>
+        <textarea id="peopleInput"></textarea>
+        <button class="primary" type="button" id="savePeopleBtn">名前リストを反映</button>
       </div>
     </details>
   </div>
 
   <script>
-    const STORAGE_KEY = "segaki_manager_v1";
+    const STORAGE_KEY = "segaki_manager_v2";
+    const ALL_MONTHS = Array.from({ length: 12 }, (_, i) => `2027-${String(i + 1).padStart(2, "0")}`);
 
-    function buildMonths() {
-      const list = [];
-      for (let y = 2027; y <= 2027; y++) {
-        for (let m = 1; m <= 12; m++) {
-          list.push(`${y}-${String(m).padStart(2, "0")}`);
+    const defaultData = {
+      people: ["ご先祖様", "〇〇家"],
+      compareMonths: ["2027-01", "2027-03"],
+      targetMonth: "2027-01",
+      records: {
+        "2027-01": {
+          kanki: false,
+          events: ["元旦会"],
+          goma: {},
+          checks: {}
         }
       }
-      return list;
-    }
-
-    const ALL_MONTHS = buildMonths();
-
-const defaultData = {
-      people: ["ご先祖様", "〇〇家"],
-      events: ["月次法要", "お盆", "お彼岸"],
-      compareMonths: ["2027-01", "2027-02"],
-      targetMonth: "2027-01",
-      records: {}
     };
 
     function loadData() {
@@ -302,24 +294,13 @@ const defaultData = {
 
     function ensureMonth(mKey) {
       if (!state.records[mKey]) {
-        state.records[mKey] = { kanki: false, goma: {}, matrix: {} };
+        state.records[mKey] = { kanki: false, events: [], goma: {}, checks: {} };
       }
       const rec = state.records[mKey];
+      rec.events ||= [];
       rec.goma ||= {};
-      rec.matrix ||= {};
+      rec.checks ||= {};
       return rec;
-    }
-
-    function getAmount(mKey, person, ev) {
-      const v = ensureMonth(mKey).matrix?.[person]?.[ev];
-      return Number(v) || 0;
-    }
-
-    function setAmount(mKey, person, ev, val) {
-      const rec = ensureMonth(mKey);
-      rec.matrix[person] ||= {};
-      rec.matrix[person][ev] = Number(val) || 0;
-      saveData();
     }
 
     function renderCompareChips() {
@@ -330,7 +311,7 @@ const defaultData = {
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "chip" + (active ? " active" : "");
-        btn.textContent = m;
+        btn.textContent = `${Number(m.split("-")[1])}月`;
         btn.onclick = () => {
           if (state.compareMonths.includes(m)) {
             state.compareMonths = state.compareMonths.filter(x => x !== m);
@@ -348,24 +329,19 @@ const defaultData = {
     function renderSummary() {
       const tbody = document.getElementById("summaryBody");
       tbody.innerHTML = "";
-      const months = state.compareMonths;
-      if (!months.length) {
+      if (!state.compareMonths.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="muted">上のボタンから月を選んでください</td></tr>`;
         return;
       }
-      months.forEach(m => {
+      state.compareMonths.forEach(m => {
         const rec = ensureMonth(m);
-        const gomaDone = state.events.filter(ev => rec.goma[ev]);
-        let total = 0;
-        state.people.forEach(p => {
-          state.events.forEach(ev => { total += getAmount(m, p, ev); });
-        });
+        const gomaDone = rec.events.filter(ev => rec.goma[ev]);
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td>${m}</td>
-          <td>${rec.kanki ? "✅" : "—"}</td>
+          <td>${Number(m.split("-")[1])}月</td>
+          <td>${rec.kanki ? "✓" : "—"}</td>
+          <td>${rec.events.length ? rec.events.join("、") : "なし"}</td>
           <td>${gomaDone.length ? gomaDone.join("、") : "なし"}</td>
-          <td style="text-align:right; font-weight:600;">${total.toLocaleString()} THB</td>
         `;
         tbody.appendChild(tr);
       });
@@ -373,27 +349,32 @@ const defaultData = {
 
     function renderCompareTable() {
       const table = document.getElementById("compareTable");
-      const months = state.compareMonths;
-      if (!months.length) {
-        table.innerHTML = `<tr><td class="muted">月を選択するとここに比較表が表示されます</td></tr>`;
+      const cols = [];
+      state.compareMonths.forEach(m => {
+        const rec = ensureMonth(m);
+        rec.events.forEach(ev => {
+          cols.push({ m, ev, label: `${Number(m.split("-")[1])}月`, goma: !!rec.goma[ev] });
+        });
+      });
+
+      if (!cols.length) {
+        table.innerHTML = `<tr><td class="muted">選んだ月に法要が登録されるとここに比較表が表示されます</td></tr>`;
         return;
       }
+
       let thead = `<thead><tr><th class="sticky">お名前</th>`;
-      months.forEach(m => {
-        state.events.forEach(ev => {
-          thead += `<th>${m}<br><span style="font-weight:400;font-size:0.78rem;">${ev}</span></th>`;
-        });
+      cols.forEach(c => {
+        thead += `<th>${c.label}<br><span style="font-weight:400;font-size:0.78rem;">${c.ev}${c.goma ? " 🔥" : ""}</span></th>`;
       });
       thead += `</tr></thead>`;
 
       let tbody = `<tbody>`;
       state.people.forEach(p => {
         tbody += `<tr><td class="sticky">${p}</td>`;
-        months.forEach(m => {
-          state.events.forEach(ev => {
-            const val = getAmount(m, p, ev);
-            tbody += `<td style="text-align:right; color:${val ? '#222' : '#aaa'};">${val ? val.toLocaleString() : '—'}</td>`;
-          });
+        cols.forEach(c => {
+          const rec = ensureMonth(c.m);
+          const on = !!rec.checks?.[p]?.[c.ev];
+          tbody += `<td style="font-weight:700; color:${on ? '#2f6f5e' : '#ccc'}; background:${on ? '#e8f3ef' : '#fff'};">${on ? "✓" : "—"}</td>`;
         });
         tbody += `</tr>`;
       });
@@ -407,7 +388,7 @@ const defaultData = {
       ALL_MONTHS.forEach(m => {
         const opt = document.createElement("option");
         opt.value = m;
-        opt.textContent = m;
+        opt.textContent = `2027年 ${Number(m.split("-")[1])}月`;
         if (m === state.targetMonth) opt.selected = true;
         sel.appendChild(opt);
       });
@@ -422,6 +403,7 @@ const defaultData = {
       const m = state.targetMonth;
       const rec = ensureMonth(m);
 
+      // 歓喜
       const kankiCheck = document.getElementById("kankiCheck");
       const kankiChip = document.getElementById("kankiChip");
       kankiCheck.checked = !!rec.kanki;
@@ -433,30 +415,66 @@ const defaultData = {
         renderSummary();
       };
 
+      // この月の法要一覧（削除ボタン付き）
+      const evList = document.getElementById("monthEventsList");
+      evList.innerHTML = "";
+      if (!rec.events.length) {
+        evList.innerHTML = `<span class="muted">まだ法要がありません。上の入力欄から追加してください。</span>`;
+      } else {
+        rec.events.forEach(ev => {
+          const chip = document.createElement("span");
+          chip.className = "chip active";
+          chip.textContent = ev;
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "del";
+          del.textContent = "×";
+          del.onclick = () => {
+            rec.events = rec.events.filter(x => x !== ev);
+            delete rec.goma[ev];
+            saveData();
+            renderAll();
+          };
+          chip.appendChild(del);
+          evList.appendChild(chip);
+        });
+      }
+
+      // お護摩チェック
       const gomaGroup = document.getElementById("gomaGroup");
       gomaGroup.innerHTML = "";
-      state.events.forEach(ev => {
-        const active = !!rec.goma[ev];
-        const label = document.createElement("label");
-        label.className = "chip goma" + (active ? " active" : "");
-        const cb = document.createElement("input");
-        cb.type = "checkbox";
-        cb.checked = active;
-        cb.style.margin = "0";
-        cb.onchange = () => {
-          rec.goma[ev] = cb.checked;
-          label.classList.toggle("active", cb.checked);
-          saveData();
-          renderSummary();
-        };
-        label.appendChild(cb);
-        label.appendChild(document.createTextNode(ev));
-        gomaGroup.appendChild(label);
-      });
+      if (!rec.events.length) {
+        gomaGroup.innerHTML = `<span class="muted">法要を追加するとチェック欄が出ます</span>`;
+      } else {
+        rec.events.forEach(ev => {
+          const active = !!rec.goma[ev];
+          const label = document.createElement("label");
+          label.className = "chip goma" + (active ? " active" : "");
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.checked = active;
+          cb.style.margin = "0";
+          cb.onchange = () => {
+            rec.goma[ev] = cb.checked;
+            label.classList.toggle("active", cb.checked);
+            saveData();
+            renderSummary();
+            renderCompareTable();
+          };
+          label.appendChild(cb);
+          label.appendChild(document.createTextNode(ev));
+          gomaGroup.appendChild(label);
+        });
+      }
 
+      // お施餓鬼チェック表（縦：お名前 ／ 横：この月の法要）
       const table = document.getElementById("editTable");
+      if (!rec.events.length) {
+        table.innerHTML = `<tr><td class="muted">法要を追加するとチェック表が表示されます</td></tr>`;
+        return;
+      }
       let thead = `<thead><tr><th class="sticky">お名前</th>`;
-      state.events.forEach(ev => { thead += `<th>${ev}</th>`; });
+      rec.events.forEach(ev => { thead += `<th>${ev}</th>`; });
       thead += `</tr></thead>`;
       table.innerHTML = thead;
 
@@ -468,44 +486,47 @@ const defaultData = {
         tdName.textContent = p;
         tr.appendChild(tdName);
 
-        state.events.forEach(ev => {
+        rec.events.forEach(ev => {
           const td = document.createElement("td");
-          const input = document.createElement("input");
-          input.type = "number";
-          input.min = "0";
-          input.step = "50";
-          input.value = getAmount(m, p, ev) || "";
-          input.placeholder = "0";
-          input.oninput = () => {
-            setAmount(m, p, ev, input.value);
-            updateTotalAndComparisons();
+          const on = !!rec.checks?.[p]?.[ev];
+          td.className = "check-cell" + (on ? " on" : "");
+          td.textContent = on ? "✓" : "";
+          td.onclick = () => {
+            rec.checks[p] ||= {};
+            const next = !rec.checks[p][ev];
+            rec.checks[p][ev] = next;
+            td.classList.toggle("on", next);
+            td.textContent = next ? "✓" : "";
+            saveData();
+            renderCompareTable();
           };
-          td.appendChild(input);
           tr.appendChild(td);
         });
         tbody.appendChild(tr);
       });
       table.appendChild(tbody);
-
-      updateTotalAndComparisons(false);
     }
 
-    function updateTotalAndComparisons(withTables = true) {
-      const m = state.targetMonth;
-      let total = 0;
-      state.people.forEach(p => {
-        state.events.forEach(ev => { total += getAmount(m, p, ev); });
-      });
-      document.getElementById("targetTotal").textContent = `${total.toLocaleString()} THB`;
-      if (withTables) {
-        renderSummary();
-        renderCompareTable();
+    document.getElementById("addEventBtn").onclick = () => {
+      const input = document.getElementById("newEventInput");
+      const name = input.value.trim();
+      if (!name) return;
+      const rec = ensureMonth(state.targetMonth);
+      if (!rec.events.includes(name)) {
+        rec.events.push(name);
       }
-    }
+      // 追加した月を自動で比較対象に入れる
+      if (!state.compareMonths.includes(state.targetMonth)) {
+        state.compareMonths.push(state.targetMonth);
+        state.compareMonths.sort();
+      }
+      input.value = "";
+      saveData();
+      renderAll();
+    };
 
     function renderSettings() {
       document.getElementById("peopleInput").value = state.people.join("\n");
-      document.getElementById("eventsInput").value = state.events.join("\n");
     }
 
     document.getElementById("savePeopleBtn").onclick = () => {
@@ -513,15 +534,6 @@ const defaultData = {
         .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       if (!list.length) return;
       state.people = list;
-      saveData();
-      renderAll();
-    };
-
-    document.getElementById("saveEventsBtn").onclick = () => {
-      const list = document.getElementById("eventsInput").value
-        .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-      if (!list.length) return;
-      state.events = list;
       saveData();
       renderAll();
     };
