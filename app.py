@@ -151,7 +151,7 @@ if compare_months:
             "月": m,
             "歓喜": "✅" if rec.get("kanki") else "—",
             "お護摩（法要）": "、".join(goma_done) if goma_done else "なし",
-            "合計金額": f"{total:,} 円"
+            "合計金額": f"{total:,} thb"
         })
     st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
 
@@ -208,7 +208,7 @@ edit_df = pd.DataFrame(edit_rows)
 
 col_cfg = {"お名前": st.column_config.TextColumn("お名前", disabled=True, pinned=True)}
 for ev in data["events"]:
-    col_cfg[ev] = st.column_config.NumberColumn(ev, min_value=0, step=500, format="%d 円")
+    col_cfg[ev] = st.column_config.NumberColumn(ev, min_value=0, step=500, format="%d thb")
 
 # マスタが変わったときにeditorキーも切り替えて古い列キャッシュを防ぐ
 master_sig = f"{'|'.join(data['people'])}__{'|'.join(data['events'])}"
@@ -229,4 +229,4 @@ for _, row in edited.iterrows():
         target_rec["matrix"][p][ev] = v
         target_total += v
 
-st.metric(f"{target_month} 合計金額", f"{target_total:,} 円")
+st.metric(f"{target_month} 合計金額", f"{target_total:,} thb")
