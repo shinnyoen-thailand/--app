@@ -5,7 +5,7 @@ from datetime import datetime
 
 st.set_page_config(page_title="お施餓鬼・法要管理表", layout="wide")
 
-# --- 初期データ ---
+# --- 初期データ（1回だけ作成） ---
 if "data" not in st.session_state:
     st.session_state.data = {
         "people": ["ご先祖様", "〇〇家"],
@@ -15,8 +15,14 @@ if "data" not in st.session_state:
 
 data = st.session_state.data
 
-def month_list(start_year=2026, count=12):
-    # 2026-01 〜 2027-12 のような月キー一覧を生成
+# サイドバーのテキスト欄用stateを初期化
+if "people_draft" not in st.session_state:
+    st.session_state.people_draft = "\n".join(data["people"])
+if "events_draft" not in st.session_state:
+    st.session_state.events_draft = "\n".join(data["events"])
+
+
+def month_list():
     keys = []
     for offset in range(24):
         y = 2026 + (offset // 12)
@@ -24,7 +30,9 @@ def month_list(start_year=2026, count=12):
         keys.append(f"{y}-{m:02d}")
     return keys
 
+
 all_months = month_list()
+
 
 def ensure_month(m_key):
     if m_key not in data["records"]:
@@ -33,9 +41,41 @@ def ensure_month(m_key):
             "goma": {event: False for event in data["events"]},
             "matrix": {}
         }
-    return data["records"][m_key]
+    rec = data["records"][m_key]
+    rec.setdefault("goma", {})
+    for ev in data["events"]:
+        rec["goma"].setdefault(ev, False)
+    rec.setdefault("matrix", {})
+    return rec
+
+
+def apply_people_update():
+    raw = st.session_state.people_draft
+    new_people = [p.strip() for p in raw.splitlines() if p.strip()]
+    if new_people:
+        data["people"] = new_people
+        st.session_state.people_draft = "\n".join(new_people)
+        st.session_state["master_notice"] = "施餓鬼する方の一覧を更新しました。"
+
+
+def apply_events_update():
+    raw = st.session_state.events_draft
+    new_events = [e.strip() for e in raw.splitlines() if e.strip()]
+    if new_events:
+        data["events"] = new_events
+        st.session_state.events_draft = "\n".join(new_events)
+        # 既存月のgomaキーも同期
+        for rec in data["records"].values():
+            goma = rec.setdefault("goma", {})
+            for ev in new_events:
+                goma.setdefault(ev, False)
+        st.session_state["master_notice"] = "法要名の一覧を更新しました。"
+
 
 st.title("🙏 お施餓鬼・法要管理表（月別比較対応）")
+
+if "master_notice" in st.session_state:
+    st.success(st.session_state.pop("master_notice"))
 
 # --- サイドバー：保存・読込・マスタ ---
 with st.sidebar:
@@ -52,7 +92,11 @@ with st.sidebar:
     uploaded_file = st.file_uploader("📤 保存したデータを読み込む", type=["json"])
     if uploaded_file is not None:
         try:
-            st.session_state.data = json.load(uploaded_file)
+            loaded = json.load(uploaded_file)
+            st.session_state.data = loaded
+            data = st.session_state.data
+            st.session_state.people_draft = "\n".join(data.get("people", []))
+            st.session_state.events_draft = "\n".join(data.get("events", []))
             st.success("読み込みました")
             st.rerun()
         except Exception as e:
@@ -60,19 +104,20 @@ with st.sidebar:
 
     st.divider()
     st.header("⚙️ 項目の設定")
-    people_text = st.text_area("施餓鬼する方（1行に1名）", value="\n".join(data["people"]), height=120)
-    if st.button("名前リストを更新"):
-        new_people = [p.strip() for p in people_text.split("\n") if p.strip()]
-        if new_people:
-            data["people"] = new_people
-            st.rerun()
 
-    events_text = st.text_area("法要名（1行に1つ）", value="\n".join(data["events"]), height=120)
-    if st.button("法要リストを更新"):
-        new_events = [e.strip() for e in events_text.split("\n") if e.strip()]
-        if new_events:
-            data["events"] = new_events
-            st.rerun()
+    st.text_area(
+        "施餓鬼する方（1行に1名）",
+        height=120,
+        key="people_draft"
+    )
+    st.button("名前リストを更新", on_click=apply_people_update, use_container_width=True)
+
+    st.text_area(
+        "法要名（1行に1つ）",
+        height=120,
+        key="events_draft"
+    )
+    st.button("法要リストを更新", on_click=apply_events_update, use_container_width=True)
 
 # --- 比較する月（複数選択）と、今回入力する月の指定 ---
 default_compare = ["2026-11", "2026-12", "2027-01"]
@@ -97,7 +142,7 @@ if compare_months:
     summary_rows = []
     for m in compare_months:
         rec = ensure_month(m)
-        goma_done = [ev for ev, flag in rec.get("goma", {}).items() if flag and ev in data["events"]]
+        goma_done = [ev for ev in data["events"] if rec.get("goma", {}).get(ev)]
         total = 0
         for p in data["people"]:
             for ev in data["events"]:
@@ -110,7 +155,7 @@ if compare_months:
         })
     st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
 
-    # --- 2. 複数月の「誰にいくら・どの法要か」比較マトリクス（閲覧用） ---
+    # --- 2. 複数月の比較マトリクス（閲覧用） ---
     st.subheader("🔍 比較表（縦：お名前 ／ 横：月 × 法要）")
     comp_rows = []
     for p in data["people"]:
@@ -145,7 +190,6 @@ with col_k:
 with col_g:
     st.markdown("**お護摩を申し込んだ法要**")
     g_cols = st.columns(min(max(len(data["events"]), 1), 3))
-    target_rec.setdefault("goma", {})
     for i, ev in enumerate(data["events"]):
         with g_cols[i % len(g_cols)]:
             target_rec["goma"][ev] = st.checkbox(
@@ -158,7 +202,7 @@ edit_rows = []
 for p in data["people"]:
     r = {"お名前": p}
     for ev in data["events"]:
-        r[ev] = int(target_rec.get("matrix", {}).get(p, {}).get(ev, 0) or 0)
+        r[ev] = int(target_rec["matrix"].get(p, {}).get(ev, 0) or 0)
     edit_rows.append(r)
 edit_df = pd.DataFrame(edit_rows)
 
@@ -166,19 +210,20 @@ col_cfg = {"お名前": st.column_config.TextColumn("お名前", disabled=True, 
 for ev in data["events"]:
     col_cfg[ev] = st.column_config.NumberColumn(ev, min_value=0, step=500, format="%d 円")
 
+# マスタが変わったときにeditorキーも切り替えて古い列キャッシュを防ぐ
+master_sig = f"{'|'.join(data['people'])}__{'|'.join(data['events'])}"
 edited = st.data_editor(
     edit_df,
     column_config=col_cfg,
     use_container_width=True,
     hide_index=True,
-    key=f"editor_{target_month}"
+    key=f"editor_{target_month}_{master_sig}"
 )
 
 target_total = 0
-target_rec.setdefault("matrix", {})
 for _, row in edited.iterrows():
     p = row["お名前"]
-    target_rec["matrix"][p] = {}
+    target_rec["matrix"].setdefault(p, {})
     for ev in data["events"]:
         v = int(row[ev]) if pd.notna(row[ev]) else 0
         target_rec["matrix"][p][ev] = v
